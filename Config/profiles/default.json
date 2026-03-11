@@ -1,0 +1,21 @@
+{
+    "name": "default",
+    "description": "Current audit state — diagnostics off, Seed on, security toggles enabled",
+    "toggles": {
+        "autosubmit": false,
+        "seedauto": true,
+        "thirdparty": false,
+        "spotlight-suggest": false,
+        "siri-improve": false,
+        "siri-visible": true,
+        "ocsp": true,
+        "gatekeeper": false,
+        "location": true,
+        "smb": false,
+        "ssh": true,
+        "chatgpt-agent": true,
+        "helium-uma": false,
+        "ghostty-sparkle": false
+    },
+    "blocks": {}
+}
