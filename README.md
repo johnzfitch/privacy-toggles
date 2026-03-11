@@ -183,17 +183,17 @@ Privacy Toggles does **not** proxy, intercept, or inspect your network traffic. 
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                    WHAT THIS TOOL DOES                           │
-│                                                                  │
+│                    WHAT THIS TOOL DOES                          │
+│                                                                 │
 │    /etc/hosts    ──▶  0.0.0.0 pancake.apple.com                 │
 │    defaults      ──▶  DiagnosticDataSharing = false             │
 │    launchctl     ──▶  unload com.adobe.crashreporter            │
-│                                                                  │
-│    Local config changes. That's it.                              │
-│    Your traffic never touches our code.                          │
+│                                                                 │
+│    Local config changes. That's it.                             │
+│    Your traffic never touches our code.                         │
 ├─────────────────────────────────────────────────────────────────┤
-│                    WHAT THIS TOOL DOES NOT DO                    │
-│                                                                  │
+│                    WHAT THIS TOOL DOES NOT DO                   │
+│                                                                 │
 │    ✗  No VPN or network proxy                                   │
 │    ✗  No TLS interception or certificate injection              │
 │    ✗  No traffic inspection or logging                          │
