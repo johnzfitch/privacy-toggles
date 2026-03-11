@@ -20,6 +20,11 @@ struct DefaultsHandler {
             return .fail(request.id, error: "Invalid type: \(type)")
         }
 
+        // Validate value based on type
+        guard validateValue(value, forType: type) else {
+            return .fail(request.id, error: "Invalid value '\(value)' for type \(type)")
+        }
+
         return runProcess(
             id: request.id,
             path: "/usr/bin/defaults",
@@ -56,6 +61,25 @@ struct DefaultsHandler {
             }
         } catch {
             return .fail(request.id, error: "defaults read error: \(error)")
+        }
+    }
+
+    // MARK: - Value Validation
+
+    private func validateValue(_ value: String, forType type: String) -> Bool {
+        switch type {
+        case "int":
+            // Must be a valid integer (positive or negative)
+            return Int(value) != nil
+        case "bool":
+            // Must be a recognized boolean value
+            let validBools = ["true", "false", "YES", "NO", "1", "0"]
+            return validBools.contains(value)
+        case "string":
+            // Max 1024 characters, no null bytes
+            return value.count <= 1024 && !value.contains("\0")
+        default:
+            return false
         }
     }
 }

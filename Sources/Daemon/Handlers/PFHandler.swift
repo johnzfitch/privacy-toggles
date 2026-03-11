@@ -81,18 +81,36 @@ struct PFHandler {
     // MARK: - Validation
 
     private func validateAnchorContent(_ content: String) -> Bool {
-        // Only allow: table definitions, "block drop" rules
-        // Reject: pass, nat, rdr, route-to, binat, scrub, queue
-        let forbidden = ["pass ", "nat ", "rdr ", "route-to", "binat ", "scrub ", "queue "]
-        let lower = content.lowercased()
-        for keyword in forbidden {
-            // Skip if inside a comment
-            for line in lower.components(separatedBy: "\n") {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("#") { continue }
-                if trimmed.contains(keyword) { return false }
+        // Strict validation: only allow comments, table definitions, and block drop rules
+        // Use regex pattern matching instead of keyword search to prevent bypass
+        let lines = content.components(separatedBy: "\n")
+
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+
+            // Empty lines are ok
+            if trimmed.isEmpty { continue }
+
+            // Comments are ok
+            if trimmed.hasPrefix("#") { continue }
+
+            // Table definitions: table <name> { ... } or table <name> const { ... }
+            if trimmed.range(of: #"^table\s+<[a-zA-Z0-9_-]+>\s+(const\s+)?\{"#, options: .regularExpression) != nil {
+                continue
             }
+
+            // Closing braces from table definitions
+            if trimmed == "}" { continue }
+
+            // Block drop rules only
+            if trimmed.range(of: #"^block\s+drop\s+"#, options: .regularExpression) != nil {
+                continue
+            }
+
+            // Anything else is forbidden
+            return false
         }
+
         return true
     }
 }

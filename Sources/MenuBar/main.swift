@@ -6,7 +6,7 @@ import Shared
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
-    private nonisolated(unsafe) let daemon = DaemonClient()
+    private let daemon = DaemonClient()
     private var stateTimer: Timer?
     private var blockedCount = 0
     private var totalBlockable = 0

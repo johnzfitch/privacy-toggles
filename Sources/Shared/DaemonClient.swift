@@ -1,6 +1,5 @@
 import Darwin
 import Foundation
-import Shared
 
 /// Unix socket client that talks to the privileged daemon.
 /// Thread-safe via a serial queue.
