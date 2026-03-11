@@ -26,5 +26,10 @@ let package = Package(
             ],
             path: "Sources/Server"
         ),
+        .executableTarget(
+            name: "MenuBar",
+            dependencies: ["Shared"],
+            path: "Sources/MenuBar"
+        ),
     ]
 )

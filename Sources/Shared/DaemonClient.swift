@@ -4,16 +4,16 @@ import Shared
 
 /// Unix socket client that talks to the privileged daemon.
 /// Thread-safe via a serial queue.
-final class DaemonClient: Sendable {
-    let socketPath: String
+public final class DaemonClient: Sendable {
+    public let socketPath: String
     private let queue = DispatchQueue(label: "com.privacy.server.daemon-client")
 
-    init(socketPath: String = "/var/run/privacy-toggles.sock") {
+    public init(socketPath: String = "/var/run/privacy-toggles.sock") {
         self.socketPath = socketPath
     }
 
     /// Async wrapper — moves blocking socket I/O off the NIO event loop.
-    func sendAsync(_ request: DaemonRequest) async throws -> DaemonResponse {
+    public func sendAsync(_ request: DaemonRequest) async throws -> DaemonResponse {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
@@ -26,7 +26,7 @@ final class DaemonClient: Sendable {
         }
     }
 
-    func sendSync(_ request: DaemonRequest) throws -> DaemonResponse {
+    public func sendSync(_ request: DaemonRequest) throws -> DaemonResponse {
         try queue.sync {
             try performSend(request)
         }
@@ -91,13 +91,13 @@ final class DaemonClient: Sendable {
         return fd
     }
 
-    enum ClientError: Error, CustomStringConvertible {
+    public enum ClientError: Error, CustomStringConvertible {
         case socketCreationFailed
         case connectionFailed(Int32)
         case writeFailed
         case incompleteResponse
 
-        var description: String {
+        public var description: String {
             switch self {
             case .socketCreationFailed: return "Failed to create Unix socket"
             case .connectionFailed(let e): return "Connection failed: \(String(cString: strerror(e)))"

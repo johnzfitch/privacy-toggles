@@ -12,23 +12,41 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a>&ensp;&middot;&ensp;
+  <a href="#screenshots">Screenshots</a>&ensp;&middot;&ensp;
   <a href="#how-it-works">Architecture</a>&ensp;&middot;&ensp;
-  <a href="#toggle-registry">Registry</a>&ensp;&middot;&ensp;
-  <a href="#security-model">Security</a>
+  <a href="#security-model">Security</a>&ensp;&middot;&ensp;
+  <a href="#toggle-registry">Registry</a>
 </p>
 
 ---
 
-Privacy Toggles is a two-process, privilege-separated system that gives you a single web dashboard to control every piece of telemetry, analytics, and phone-home behavior on your Mac&hairsp;&mdash;&hairsp;from Apple&rsquo;s own diagnostics daemons to third-party apps like ChatGPT, Teams, and Adobe&nbsp;CC.
+Privacy Toggles is a two-process, privilege-separated system that gives you a single web dashboard and menu&nbsp;bar app to control every piece of telemetry, analytics, and phone-home behavior on your Mac&hairsp;&mdash;&hairsp;from Apple&rsquo;s own diagnostics daemons to third-party apps like ChatGPT, Teams, and Adobe&nbsp;CC.
 
 <dl>
   <dt>26 blockable endpoints</dt>
   <dd>DNS sinkhole via <code>/etc/hosts</code> with atomic writes and tagged lines</dd>
-  <dt>11 toggle switches</dt>
+  <dt>14 toggle switches</dt>
   <dd><code>defaults</code>, <code>launchctl</code>, <code>spctl</code>, and <code>systemsetup</code> commands</dd>
   <dt>13 categories</dt>
   <dd>Apple, iCloud, Google, Microsoft, OpenAI, Anthropic, Adobe, Zoom, and more</dd>
 </dl>
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="55%">
+      <img src="assets/web-page-app.png" alt="Privacy Toggles web dashboard" width="100%">
+      <br>
+      <sub>Web dashboard &mdash; Aqua-style System Preferences UI at <kbd>127.0.0.1:9470</kbd></sub>
+    </td>
+    <td align="center" width="45%">
+      <img src="assets/menu-bar-app.png" alt="Privacy Toggles menu bar app" width="100%">
+      <br>
+      <sub>Menu bar app &mdash; quick block/unblock from the status bar</sub>
+    </td>
+  </tr>
+</table>
 
 ## Quickstart
 
@@ -44,31 +62,204 @@ Then open <kbd>http://127.0.0.1:9470</kbd> in your browser.
 > Requires macOS Sequoia or later, SIP status doesn&rsquo;t matter.
 > The install script needs <code>sudo</code> to place the root daemon.
 
+### Restart &amp; Troubleshooting
+
+```bash
+# Restart the daemon (root)
+sudo launchctl kickstart -k system/com.privacy.togglesd
+
+# Restart the HTTP server (user)
+launchctl kickstart -k gui/$(id -u)/com.privacy.server
+
+# If kickstart fails, bootstrap instead
+sudo launchctl bootstrap system/ /Library/LaunchDaemons/com.privacy.togglesd.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.privacy.server.plist
+
+# Check status
+sudo launchctl print system/com.privacy.togglesd
+launchctl print gui/$(id -u)/com.privacy.server
+
+# View logs
+tail -f /var/log/privacy-togglesd.log      # daemon
+tail -f /tmp/privacy-server.log            # server
+```
+
 ## How It Works
 
-```mermaid
-flowchart TB
-    Browser["Browser\n127.0.0.1:9470"]
-    Server["privacy-server\nHummingbird HTTP\nLaunchAgent · user"]
-    Daemon["privacy-togglesd\nPOSIX sockets · zero deps\nLaunchDaemon · root"]
-    Hosts["/etc/hosts"]
-    Defaults["defaults write"]
-    Launchctl["launchctl"]
+Privacy Toggles uses strict privilege separation. No single process has both network access and root&nbsp;privileges.
 
-    Browser -- "HTTP API" --> Server
-    Server -- "AF_UNIX\n/var/run/privacy-toggles.sock" --> Daemon
-    Daemon -- "atomic write" --> Hosts
-    Daemon -- "privileged" --> Defaults
-    Daemon -- "privileged" --> Launchctl
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                         YOUR MAC                                 │
+│                                                                  │
+│  ┌─────────────────────┐      ┌─────────────────────────────┐   │
+│  │   Browser / Menu    │ HTTP │    privacy-server            │   │
+│  │   Bar App           │─────▶│    Hummingbird HTTP          │   │
+│  │                     │      │    LaunchAgent (user)        │   │
+│  │   127.0.0.1:9470    │      │    NO root privileges       │   │
+│  └─────────────────────┘      └──────────────┬──────────────┘   │
+│                                              │                   │
+│                                    AF_UNIX socket                │
+│                               /var/run/privacy-toggles.sock      │
+│                                    getpeereid() auth             │
+│                                              │                   │
+│                               ┌──────────────▼──────────────┐   │
+│                               │    privacy-togglesd          │   │
+│                               │    POSIX sockets only        │   │
+│                               │    LaunchDaemon (root)       │   │
+│                               │    ZERO network access       │   │
+│                               │    269 KB binary             │   │
+│                               └──┬───────┬───────┬──────────┘   │
+│                                  │       │       │               │
+│                          ┌───────┘       │       └───────┐      │
+│                          ▼               ▼               ▼      │
+│                    ┌───────────┐  ┌────────────┐  ┌──────────┐  │
+│                    │/etc/hosts │  │  defaults   │  │launchctl │  │
+│                    │atomic     │  │  write      │  │load/     │  │
+│                    │write+tag  │  │  allowlist  │  │unload    │  │
+│                    └───────────┘  └────────────┘  └──────────┘  │
+│                                                                  │
+│              ╔══════════════════════════════════════════╗        │
+│              ║  NO outbound connections. Ever.          ║        │
+│              ║  All operations are local filesystem     ║        │
+│              ║  and system configuration changes.       ║        │
+│              ╚══════════════════════════════════════════╝        │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### Data Flow
+
+```
+   User clicks "Block analyticsd"
+          │
+          ▼
+   Browser ──POST /api/toggle/analyticsd──▶ privacy-server (:9470)
+                                                    │
+                                          validate request
+                                          (is it in registry?)
+                                                    │
+                                                    ▼
+                                           DaemonClient.send()
+                                           ┌────────────────────┐
+                                           │ AF_UNIX socket     │
+                                           │ Length-prefixed JSON│
+                                           │ 4-byte header      │
+                                           └────────┬───────────┘
+                                                    │
+                                                    ▼
+                                           privacy-togglesd (root)
+                                           ┌────────────────────┐
+                                           │ 1. getpeereid()    │
+                                           │    UID/GID check   │
+                                           │ 2. Parse command   │
+                                           │ 3. Check allowlist │
+                                           │ 4. Execute:        │
+                                           │    write /etc/hosts│
+                                           │    flush DNS cache │
+                                           │ 5. Return success  │
+                                           └────────────────────┘
 ```
 
 <dl>
   <dt><code>privacy-server</code></dt>
-  <dd>User-level HTTP server (<a href="https://github.com/hummingbird-project/hummingbird">Hummingbird&nbsp;2</a>). Serves the Aqua-style frontend, proxies commands to the daemon over a Unix socket. Runs as your user via <code>LaunchAgent</code>.</dd>
+  <dd>User-level HTTP server (<a href="https://github.com/hummingbird-project/hummingbird">Hummingbird&nbsp;2</a>). Serves the Aqua-style frontend, proxies commands to the daemon over a Unix socket. Runs as your user via <code>LaunchAgent</code>. <strong>Cannot modify system files.</strong></dd>
 
   <dt><code>privacy-togglesd</code></dt>
-  <dd>Root daemon with <strong>zero external dependencies</strong> (269&hairsp;KB binary). Validates every command against compile-time allowlists before executing. Authenticates peers via <code>getpeereid()</code>. Runs as root via <code>LaunchDaemon</code>.</dd>
+  <dd>Root daemon with <strong>zero external dependencies</strong> (269&hairsp;KB binary). Validates every command against compile-time allowlists before executing. Authenticates peers via <code>getpeereid()</code>. Runs as root via <code>LaunchDaemon</code>. <strong>Makes zero network connections.</strong></dd>
+
+  <dt><code>MenuBar.app</code></dt>
+  <dd>Lightweight <code>NSStatusItem</code> menu bar app. Communicates directly with the daemon over the same Unix socket. Quick block/unblock without opening a browser.</dd>
 </dl>
+
+## Security Model
+
+> [!WARNING]
+> This tool modifies system files (<code>/etc/hosts</code>) and runs a root daemon.
+> Review the source before installing.
+
+### Independent Operation &mdash; No Internet Control
+
+Privacy Toggles does **not** proxy, intercept, or inspect your network traffic. It has **no VPN**, **no firewall rules routing through it**, and **no MITM capability**. It operates entirely through local system configuration:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    WHAT THIS TOOL DOES                           │
+│                                                                  │
+│    /etc/hosts    ──▶  0.0.0.0 pancake.apple.com                 │
+│    defaults      ──▶  DiagnosticDataSharing = false             │
+│    launchctl     ──▶  unload com.adobe.crashreporter            │
+│                                                                  │
+│    Local config changes. That's it.                              │
+│    Your traffic never touches our code.                          │
+├─────────────────────────────────────────────────────────────────┤
+│                    WHAT THIS TOOL DOES NOT DO                    │
+│                                                                  │
+│    ✗  No VPN or network proxy                                   │
+│    ✗  No TLS interception or certificate injection              │
+│    ✗  No traffic inspection or logging                          │
+│    ✗  No outbound connections from any component                │
+│    ✗  No cloud service, no accounts, no telemetry of its own    │
+│    ✗  No kernel extensions or system extensions                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Trust Boundaries
+
+```
+┌────────────────────────────────────────────────────────────┐
+│  TRUST BOUNDARY: Root Daemon (privacy-togglesd)            │
+│                                                            │
+│  Inputs:  Unix socket only (no TCP, no UDP, no network)    │
+│  Auth:    getpeereid() → uid 0 or gid 20 (staff)          │
+│  Writes:  /etc/hosts (atomic: tmp + rename, tagged lines)  │
+│  Execs:   defaults, launchctl, spctl, systemsetup          │
+│  Scope:   Compile-time allowlists ONLY                     │
+│           Cannot write arbitrary domains, keys, or labels  │
+│                                                            │
+│  ┌──────────────────────────────────────────────────────┐  │
+│  │  Allowlist enforcement                               │  │
+│  │                                                      │  │
+│  │  domains:   pancake.apple.com ✓  evil.com ✗          │  │
+│  │  defaults:  com.apple.CrashReporter ✓  other ✗      │  │
+│  │  labels:    com.adobe.crashd ✓  com.evil.x ✗        │  │
+│  └──────────────────────────────────────────────────────┘  │
+├────────────────────────────────────────────────────────────┤
+│  TRUST BOUNDARY: HTTP Server (privacy-server)              │
+│                                                            │
+│  Listens: 127.0.0.1:9470 only (localhost, not 0.0.0.0)    │
+│  Runs as: Your user (not root)                             │
+│  Cannot:  Write /etc/hosts, execute privileged commands    │
+│  Can:     Forward validated requests to daemon socket      │
+│           Execute user-level defaults write                 │
+└────────────────────────────────────────────────────────────┘
+```
+
+### Post-Quantum Secure by Design
+
+Privacy Toggles doesn&rsquo;t rely on cryptographic protocols that could be weakened by quantum computing advances. There are no TLS certificates, no encrypted channels, no key exchanges, and no signatures to break:
+
+<dl>
+  <dt>No cryptographic attack surface</dt>
+  <dd>The daemon communicates over a Unix domain socket (<code>AF_UNIX</code>), which is a kernel-mediated IPC mechanism. Authentication uses <code>getpeereid()</code>&hairsp;&mdash;&hairsp;a kernel syscall that returns the peer&rsquo;s UID/GID from the socket credential structure. No keys, no certificates, no hashes to attack.</dd>
+
+  <dt>Kernel-enforced authentication</dt>
+  <dd>Socket permissions (<code>root:staff 0660</code>) and <code>getpeereid()</code> are enforced by the XNU kernel. An attacker would need kernel-level access to forge credentials&hairsp;&mdash;&hairsp;at which point they already own the machine.</dd>
+
+  <dt>No remote attack surface</dt>
+  <dd>The daemon binds to a filesystem path (<code>/var/run/privacy-toggles.sock</code>), not a network port. It cannot be reached from another machine, another network, or the internet. Quantum or classical&hairsp;&mdash;&hairsp;there is no wire to tap.</dd>
+</dl>
+
+### Security Summary
+
+| Property | Guarantee |
+|:---------|:----------|
+| Network exposure | **None.** Daemon listens on Unix socket only. Server listens on <code>127.0.0.1</code> only. |
+| Privilege separation | HTTP server (user) cannot modify system files. Must request via daemon (root). |
+| Input validation | Compile-time allowlists. Daemon rejects any domain, key, or label not in the fixed set. |
+| Authentication | <code>getpeereid()</code> on every connection. Rejects unauthorized UIDs. |
+| File integrity | <code>/etc/hosts</code> writes use atomic temp&thinsp;+&thinsp;rename. Tagged with <code># privacy-toggles:managed</code>. |
+| Cryptographic dependencies | **None.** No TLS, no certificates, no keys. Immune to cryptanalytic attacks. |
+| Telemetry | **None.** The tool that blocks telemetry does not itself phone home. |
 
 ## Toggle Registry
 
@@ -176,36 +367,14 @@ These items appear in the dashboard for visibility but cannot be individually bl
 
 </details>
 
-## Security Model
-
-> [!WARNING]
-> This tool modifies system files (<code>/etc/hosts</code>) and runs a root daemon.
-> Review the source before installing.
-
-<dl>
-  <dt>Privilege separation</dt>
-  <dd>The HTTP server runs as your user and <em>cannot</em> modify system files directly. It must request changes from the root daemon over a Unix socket.</dd>
-
-  <dt>Compile-time allowlists</dt>
-  <dd>The daemon validates every <code>defaults</code> domain/key, <code>launchctl</code> label, and <code>/etc/hosts</code> domain against fixed sets compiled into the binary. It cannot be tricked into writing arbitrary values.</dd>
-
-  <dt>Peer authentication</dt>
-  <dd><code>getpeereid()</code> on every socket connection. Only <code>uid&nbsp;0</code> or <code>gid&nbsp;20</code> (staff) are accepted.</dd>
-
-  <dt>Atomic writes</dt>
-  <dd><code>/etc/hosts</code> modifications use write-to-temp + rename. Tagged with <code># privacy-toggles:managed</code> for clean removal.</dd>
-
-  <dt>No network access</dt>
-  <dd>The daemon makes zero outbound connections. It only listens on a local Unix socket.</dd>
-</dl>
-
 ## File Structure
 
 ```
 Sources/
-  Shared/              CommandProtocol, ToggleRegistry, DomainValidator
+  Shared/              CommandProtocol, ToggleRegistry, DomainValidator, DaemonClient
   Daemon/              SocketServer, CommandRouter, Handlers/, Allowlists
-  Server/              DaemonClient, Routes, FrontendMiddleware, UserToggles
+  Server/              Routes, FrontendMiddleware, UserToggles
+  MenuBar/             NSStatusItem menu bar app
 Config/
   com.privacy.togglesd.plist    LaunchDaemon (root)
   com.privacy.server.plist      LaunchAgent (user)
